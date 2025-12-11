@@ -129,18 +129,19 @@ pub fn solve(input: Input) -> Output {
 fn test() {
     use crate::misc::test::test_solver;
 
-    // test_solver(solve, indoc::indoc! {"
-    //     aaa: you hhh
-    //     you: bbb ccc
-    //     bbb: ddd eee
-    //     ccc: ddd eee fff
-    //     ddd: ggg
-    //     eee: out
-    //     fff: out
-    //     ggg: out
-    //     hhh: ccc fff iii
-    //     iii: out
-    // "}, output!(5));
+    test_solver(solve, indoc::indoc! {"
+        aaa: you hhh
+        you: bbb ccc
+        bbb: ddd eee
+        ccc: ddd eee fff
+        ddd: ggg
+        eee: out
+        fff: out
+        ggg: out
+        hhh: ccc fff iii
+        iii: out
+        svr: out
+    "}, output!(5, 0));
 
     test_solver(solve, indoc::indoc! {"
         svr: aaa bbb
