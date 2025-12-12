@@ -16,6 +16,7 @@ pub fn solve_day(day: u32, input: Input) -> Option<Output> {
         9 => Some(d9::solve(input)),
         10 => Some(d10::solve(input)),
         11 => Some(d11::solve(input)),
+        12 => Some(d12::solve(input)),
         _ => None
     }
 }

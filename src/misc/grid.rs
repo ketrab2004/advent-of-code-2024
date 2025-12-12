@@ -168,6 +168,10 @@ impl Grid {
         (self.width, self.height)
     }
 
+    pub fn get_size_signed(&self) -> (isize, isize) {
+        (self.width as isize, self.height as isize)
+    }
+
 
     pub unsafe fn get_unchecked(&self, x: usize, y: usize) -> u8 {
         self.data.as_bytes()[y * (self.width + 1)+ x]
@@ -266,6 +270,30 @@ impl Grid {
         let (x, y) = self.index_to_xy(index);
         (x as isize, y as isize)
     }
+
+
+    pub fn rotate_xy(&self, pos: (usize, usize), rotation: usize) -> (usize, usize) {
+        let (x, y) = pos;
+        match rotation % 4 {
+            0 => (x, y),
+            1 => (self.width - 1 - y, x),
+            2 => (y, self.width - 1 - x),
+            3 => (self.width - 1 - x, self.height - 1 - y),
+            _ => unreachable!()
+        }
+    }
+
+    pub fn rotate_xy_signed(&self, pos: (isize, isize), rotation: isize) -> (isize, isize) {
+        let (x, y) = pos;
+        match rotation.rem_euclid(4) {
+            0 => (x, y),
+            1 => (self.width as isize - 1 - y, x),
+            2 => (y, self.width as isize - 1 - x),
+            3 => (self.width as isize - 1 - x, self.height as isize - 1 - y),
+            _ => unreachable!()
+        }
+    }
+
 
     /// Gets a linear iterator over the grid, with coordinates included.
     pub fn iter(&self) -> GridIterator<'_> {

@@ -117,10 +117,6 @@ pub fn solve(input: Input) -> Output {
         }
     }
 
-    // let valid_server_options = total_server_options.iter().filter(|op| {
-    //     op.contains(&"dac") && op.contains(&"fft")
-    // }).count();
-
     output!(total_options, valid_server_options)
 }
 
