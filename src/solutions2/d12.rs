@@ -14,6 +14,8 @@ fn check_present(grid: &Grid, present: &Grid, x_off: isize, y_off: isize, rotati
             if read != b'.' {
                 return false;
             }
+        } else {
+            return false;
         }
     }
 
@@ -58,6 +60,7 @@ fn find_next_option(grid: &Grid, present: &Grid, pos: (isize, isize), rotation: 
             }
         }
     }
+
     None
 }
 
@@ -129,22 +132,41 @@ pub fn solve(input: Input) -> Output {
         write_present(&mut grid, &presents[first_present_i], first_pos.0, first_pos.1, first_rot, None);
         let mut stack = vec![(first_present_i, 0, first_pos, first_rot)];
 
-        while let Some((cur_present_i, cur_present_n, cur_pos, cur_rotation)) = stack.last() {
+        while let Some((cur_present_i, cur_present_n, cur_pos, cur_rotation)) = stack.pop() {
+            println!("[{}] {cur_present_i}/{last_present_i} {cur_present_n}/{} {cur_pos:?} {cur_rotation}\n[{stack:?}] {grid:?}", stack.len(), counts[cur_present_i]);
 
+            //TODO flip so cur is where to search instead of like this
 
-            // let mut present_n = cur_present_n + 1;
-            // let mut present_i = cur_present_i;
-            // while present_i <= last_present_i && present_n >= counts[present_i] {
-            //     present_i += 1;
-            //     present_n = 0;
-            // }
-            // if present_i > last_present_i {
-            //     can_fit += 1;
-            //     break;
-            // }
+            let mut present_n = cur_present_n + 1;
+            let mut present_i = cur_present_i;
+            while present_i <= last_present_i && present_n >= counts[present_i] {
+                present_i += 1;
+                present_n = 0;
+            }
+            if present_i > last_present_i {
+                can_fit += 1;
+                break;
+            }
 
-            // stack.push((cur_present_i, cur_present_n, pos, rot));
-            // stack.push((present_i, present_n, (0, 0), 0));
+            let next = if present_n != cur_present_n || present_i != cur_present_i {
+                find_next_option(&grid, &presents[present_i], (0, 0), 0, false)
+            } else {
+                find_next_option(&grid, &presents[present_i], cur_pos, cur_rotation, true)
+            };
+
+            if let Some((next_pos, next_rot)) = next {
+                write_present(&mut grid, &presents[present_i], next_pos.0, next_pos.1, next_rot, Some(b'.' + 1 + present_i as u8));
+                println!("Writing {present_i} to {next_pos:?} with {next_rot}");
+                stack.push((cur_present_i, cur_present_n, cur_pos, cur_rotation));
+                stack.push((present_i, present_n, next_pos, next_rot));
+            } else {
+                println!("Unwriting {cur_present_i} from {cur_pos:?} with {cur_rotation}");
+                write_present(&mut grid, &presents[cur_present_i], cur_pos.0, cur_pos.1, cur_rotation, Some(b'.'));
+
+                let (i, _, (x, y), rot) = stack.pop().unwrap_or_err()?;
+                write_present(&mut grid, &presents[i], x, y, rot, Some(b'.'));
+                // do something with this
+            }
         }
         dbg!(grid);
 
