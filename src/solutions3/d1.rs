@@ -1,27 +1,29 @@
-use std::io::BufRead;
+use std::{collections::HashMap, io::BufRead};
 use itertools::Itertools;
 
 use crate::{Input, Output, output};
 
 pub fn solve(input: Input) -> Output {
 
-    let mut counts = [0; 999];
+    let mut counts = HashMap::new();
 
     for line in input.lines() {
         let id = line?.parse::<usize>()?;
 
-        counts[id - 1] += 1;
+        counts.entry(id)
+            .and_modify(|c| { *c += 1 })
+            .or_insert(1);
     }
 
-    let common_ids = counts.iter().enumerate()
+    let common_ids = counts.iter()
         .sorted_by(|a, b| b.1.cmp(a.1))
-        .map(|(i, c)| i + 1)
+        .map(|(i, _c)| i)
         .take(3);
 
-    let uncommon_ids = counts.iter().enumerate()
-        .filter(|(i, c)| c > &&0)
+    let uncommon_ids = counts.iter()
+        .filter(|(_i, c)| c > &&0)
         .sorted_by(|a, b| a.1.cmp(b.1))
-        .map(|(i, c)| i + 1)
+        .map(|(i, _c)| i)
         .take(3);
 
     output!(common_ids.product::<usize>(), uncommon_ids.product::<usize>())
