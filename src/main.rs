@@ -6,6 +6,7 @@ use misc::output::OutputValue;
 
 mod solutions;
 mod solutions2;
+mod solutions3;
 mod misc;
 
 
@@ -71,6 +72,7 @@ fn main() {
     let result = match year {
         2024 => solutions::solve_day(day, input),
         2025 => solutions2::solve_day(day, input),
+        2026 => solutions3::solve_day(day, input),
         _ => None
     };
 
