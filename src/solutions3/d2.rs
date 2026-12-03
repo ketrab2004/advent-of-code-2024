@@ -1,4 +1,4 @@
-use std::{dbg, io::BufRead};
+use std::io::BufRead;
 use crate::{Input, Output, output};
 
 pub fn solve(input: Input) -> Output {
@@ -42,7 +42,6 @@ pub fn solve(input: Input) -> Output {
         sim_pos += idx as isize - pattern_pos;
         program.push(pattern.as_bytes()[idx as usize] as char);
     }
-    dbg!(program);
 
     output!(pos, sim_pos)
 }
