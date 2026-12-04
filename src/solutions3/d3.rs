@@ -21,9 +21,10 @@ pub fn solve(input: Input) -> Output {
                 && grid.signed_get_or_default(x, y + size) == b'#'
                 && grid.signed_get_or_default(x + size, y + size) == b'#' {
                 squares += 1;
+                rotated_squares += 1;
             }
 
-            for offset in 0..size {
+            for offset in 1..size {
                 if grid.signed_get_or_default(x + size - offset, y + offset) == b'#'
                     && grid.signed_get_or_default(x - offset, y + size - offset) == b'#'
                     && grid.signed_get_or_default(x + size - (offset * 2), y + size) == b'#' {
