@@ -40,7 +40,7 @@ pub fn test_solver_single(solver: fn(Input) -> Output, input: &str, part: usize,
 
             match part {
                 1 => assert_eq!(result.0.to_string(), expected.0.to_string(), "Part 1"),
-                2 => assert_eq!(result.1.to_string(), expected.1.to_string(), "Part 2"),
+                2 => assert_eq!(result.1.to_string(), expected.0.to_string(), "Part 2"),
                 _ => assert!(false, "Part {part} does not exist.")
             }
         }

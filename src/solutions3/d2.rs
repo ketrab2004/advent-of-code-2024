@@ -66,17 +66,17 @@ fn test() {
 
     test_solver_single(solve, indoc::indoc! {"
         rybryb
-    "}, 2, output!(-1, 32));
+    "}, 2, output!(32));
 
     test_solver_single(solve, indoc::indoc! {"
         vrvbvg
-    "}, 2, output!(-1, 33));
+    "}, 2, output!(33));
 
     test_solver_single(solve, indoc::indoc! {"
         groovyyoyo
-    "}, 2, output!(-1, 55));
+    "}, 2, output!(55));
 
     test_solver_single(solve, indoc::indoc! {"
         roygbvroygbvroygbv
-    "}, 2, output!(-1, 103));
+    "}, 2, output!(103));
 }

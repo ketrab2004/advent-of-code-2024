@@ -6,9 +6,10 @@ fn shortest_pattern(barcode: &str) -> usize {
         let mut mask: Vec<HashSet<u8>> = vec![HashSet::new(); l];
 
         for (i, c) in barcode.bytes().enumerate() {
-            if c != b'?' {
-                mask[i % l].insert(c);
+            if c == b'?' {
+                continue;
             }
+            mask[i % l].insert(c);
 
             if mask[i % l].len() > 1 {
                 continue 'outer;
@@ -63,5 +64,5 @@ fn test() {
         ??
         ?????
         ?r??v?r
-    "}, 2, output!(-1, 16));
+    "}, 2, output!(16));
 }
