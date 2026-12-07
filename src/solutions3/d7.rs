@@ -1,6 +1,5 @@
-use std::{collections::{HashMap, HashSet, hash_map::Entry}, dbg, hash::Hash, io::BufRead};
-use color_eyre::eyre::eyre;
-use nalgebra::{Const, DMatrix, Dyn, OMatrix};
+use std::{collections::{HashMap, HashSet, hash_map::Entry}, hash::Hash, io::BufRead};
+use nalgebra::{Const, Dyn, OMatrix};
 
 use crate::{Input, Output, output};
 
@@ -8,16 +7,12 @@ use crate::{Input, Output, output};
 pub enum Pos {
     At(isize, isize),
     Rel(isize, isize, String),
-    Between(String, String),
-    // A is between self and B
-    Opposite(String, String)
+    Between(String, String)
 }
 impl Pos {
     pub fn get_pos(&self, definitions: &HashMap<String, HashSet<Pos>>, visited: &HashSet<&Pos>, memo: &mut HashMap<Pos, Option<(isize, isize)>>) -> Option<(isize, isize)> {
         let mut visited2 = visited.clone();
         visited2.insert(self);
-
-        // dbg!(memo.len(), definitions.len());
 
         if let Entry::Occupied(entry) = memo.entry(self.clone()) {
             return *entry.get();
@@ -39,16 +34,6 @@ impl Pos {
                     .filter(|p| !visited2.contains(*p))
                     .find_map(|p| p.get_pos(definitions, &visited2, memo))?;
                 Some(((a.0 + b.0) / 2, (a.1 + b.1) / 2))
-            },
-            Pos::Opposite(a, b) => {
-                let a = definitions.get(a)?.iter()
-                    .filter(|p| !visited2.contains(*p))
-                    .find_map(|p| p.get_pos(definitions, &visited2, memo))?;
-                let b = definitions.get(b)?.iter()
-                    .filter(|p| !visited2.contains(*p))
-                    .find_map(|p| p.get_pos(definitions, &visited2, memo))?;
-
-                Some((a.0 - (b.0 - a.0), a.1 - (b.1 - a.1)))
             }
         };
 
@@ -102,24 +87,6 @@ pub fn solve(input: Input) -> Output {
         let next_idx = index_map.len();
         index_map.entry(targ.clone()).or_insert(next_idx);
 
-        // match &pos {
-        //     Pos::Rel(x, y, rel) => {
-        //         posses.entry(rel.clone())
-        //             .or_default()
-        //             .insert(Pos::Rel(-x, -y, targ.clone()));
-        //     },
-        //     Pos::Between(a, b) => {
-        //         posses.entry(b.clone())
-        //             .or_default()
-        //             .insert(Pos::Opposite(targ.clone(), a.clone()));
-
-        //         posses.entry(a.clone())
-        //             .or_default()
-        //             .insert(Pos::Opposite(targ.clone(), b.clone()));
-        //     },
-        //     _ => ()
-        // }
-
         posses.entry(targ)
             .or_default()
             .insert(pos);
@@ -128,9 +95,6 @@ pub fn solve(input: Input) -> Output {
 
     let shovel = posses.get(&"SHOVEL".to_string()).unwrap().iter()
         .find_map(|p| p.get_pos(&posses, &HashSet::new(), &mut memo)).unwrap();
-
-    // let x = posses.get(&"X".to_string()).unwrap().iter()
-    //     .find_map(|p| p.get_pos(&posses, &HashSet::new(), &mut memo)).unwrap();
 
 
     // M p = R
@@ -171,19 +135,26 @@ pub fn solve(input: Input) -> Output {
                     m[(i, a_idx)] += -0.5;
                     m[(i, b_idx)] += -0.5;
                     m[(i, targ_idx)] = 1.;
-                },
-                _ => ()
+                }
             }
             i += 1;
         }
     }
-    // dbg!(m.shape(), r.shape());
 
-    let p = m.svd(true, true).solve(&r.cast(), 1e-6).map_err(|e| eyre!(e))?;
-    // let p = m.qr().solve(&r.cast()).unwrap();
+
+    // M^T = QU
+    // M = U^T Q^T
+    let (q, upper) = m.transpose().qr().unpack();
+    // M p = R
+    // U^T Q^T p = R
+    // U^T y = R
+    let intermediate = upper.transpose().solve_lower_triangular(&r.cast()).unwrap();
+    // Q^T p = y
+    // p = Q y
+    let p = q * intermediate;
+
 
     let x_idx = index_map["X"];
-    dbg!(p[(x_idx, 0)], p[(x_idx, 1)]);
     let x1 = p[(x_idx, 0)].round() as isize;
     let x2 = p[(x_idx, 1)].round() as isize;
 
