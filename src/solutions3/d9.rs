@@ -1,11 +1,12 @@
-use std::{assert_eq, collections::{HashSet, VecDeque}, dbg, io::BufRead, iter::once};
-use itertools::{Itertools, any, izip};
+use std::{assert_eq, collections::{HashSet, VecDeque}, dbg, io::BufRead, iter::{Peekable, once}, mem};
+use itertools::{Itertools, all, any, izip};
 
-use crate::{Input, Output, misc::grid::Grid, output, misc::vector2::Directions, misc::progress::pretty_progress_bar};
+use crate::{Input, Output, misc::{grid::Grid, progress::pretty_progress_bar, vector2::{Directions, directions}}, output};
 
 
 pub const POSSIBLE_CONNECTERS: [u8; 6] = [b'|', b'-', b'F', b'7', b'L', b'J'];
-pub fn possible_connections(c: u8) -> &'static [(isize, isize)] {
+/// possible dirs this cell can connect to
+pub fn connections(c: u8) -> &'static [(isize, isize)] {
     match c {
         b'|' => &[isize::DIRECTIONS[3], isize::DIRECTIONS[1]],
         b'-' => &[isize::DIRECTIONS[2], isize::DIRECTIONS[0]],
@@ -44,70 +45,100 @@ pub fn estimate_time(grid: &Grid) -> isize {
     sum
 }
 
+/// neighbour directions that are either empty or connect to the given cell
 pub fn get_possible_neighbours(grid: &Grid, x: isize, y: isize) -> impl Iterator<Item = (isize, isize)> + '_ {
     isize::DIRECTIONS.iter().copied()
         .filter(move |(dx, dy)| grid.signed_get(x + *dx, y + *dy).is_some())
         .filter(move |(dx, dy)| {
-            let possible = possible_connections(grid.signed_get_or_default(x + dx, y + dy));
+            let possible = connections(grid.signed_get_or_default(x + dx, y + dy));
             any(possible, |dir| *dir == (-dx, -dy))
         })
 }
 
+/// neighbour directions that are not empty and connect to the given cell
 pub fn get_forced_neighbours(grid: &Grid, x: isize, y: isize) -> impl Iterator<Item = (isize, isize)> + '_ {
     isize::DIRECTIONS.iter().copied()
         .filter(move |(dx, dy)| print_time(grid.signed_get_or_default(x + *dx, y + *dy)) != 0)
         .filter(move |(dx, dy)| {
-            let possible = possible_connections(grid.signed_get_or_default(x + dx, y + dy));
+            let possible = connections(grid.signed_get_or_default(x + dx, y + dy));
             any(possible, |dir| *dir == (-dx, -dy))
         })
 }
 
-pub fn solve(input: Input) -> Output {
-    let mut grid = Grid::from(input
-        .lines()
-        .map(|line| line.unwrap())
-    )?;
+/// connectors that can be placed in the spot without conflicts
+pub fn get_possible_connectors(grid: &Grid, x: isize, y: isize) -> impl Iterator<Item = u8> + '_ {
+    let forced = get_forced_neighbours(&grid, x, y)
+        .collect::<Vec<_>>();
 
-    let mut queue = VecDeque::new();
-    let mut next_queue = VecDeque::from_iter(grid.iter_signed()
-        .filter(|(_x, _y, c)| *c != b'#')
-        .map(|(x, y, _)| (x, y)));
+    POSSIBLE_CONNECTERS.iter().copied()
+        .map(|c| (c, connections(c).iter().collect::<HashSet<_>>()))
+        .filter(move |(_, connecting)| all(forced.iter(), |delta| connecting.contains(&delta)))
+        .filter(move |(_, connecting)| all(connecting.iter(),
+            |(dx, dy)| {
+                let possible = connections(grid.signed_get_or_default(x + *dx, y + *dy));
+                any(possible, |dir| *dir == (-dx, -dy))
+            }
+        ))
+        .map(|(c, _)| c)
+}
+
+/// fill grid with forced connectors, returns None at an impossible situation
+/// only checks from start_at and expanding on changes
+pub fn fill(grid: &mut Grid, start_at: impl Iterator<Item = (isize, isize)>) -> Option<&mut Grid> {
+    let mut queue = HashSet::new();
+    let mut next_queue = HashSet::from_iter(start_at);
 
     while next_queue.len() > 0 {
-        let temp = queue;
-        queue = next_queue;
-
-        next_queue = temp;
+        mem::swap(&mut queue, &mut next_queue);
         next_queue.clear();
 
         let mut grid_updated = false;
-        while queue.len() > 0 {
-            let (x, y) = queue.pop_front().unwrap();
-
-            if grid.signed_get_or_default(x, y) != b'.' {
-                continue;
+        for (x, y) in &queue {
+            let possible = get_possible_neighbours(&grid, *x, *y).collect::<HashSet<_>>();
+            if possible.len() <= 1 {
+                return None;
             }
 
-            let possible = get_possible_neighbours(&grid, x, y).collect::<HashSet<_>>();
-            let forced = get_forced_neighbours(&grid, x, y).collect::<HashSet<_>>();
-
-            if possible.len() == 2 || forced.len() == 2 {
-                let c = POSSIBLE_CONNECTERS.iter().find(|c| {
-                    let next = HashSet::from_iter(possible_connections(**c).iter().copied());
-                    next == possible || next == forced
-                }).unwrap();
-
-                grid.signed_set(x, y, *c);
-                grid_updated = true;
-
-                for (dx, dy) in possible_connections(*c) {
-                    next_queue.push_back((x + dx, y + dy));
+            let c = grid.signed_get_or_default(*x, *y);
+            if c != b'.' {
+                let required = connections(c).iter().collect::<HashSet<_>>();
+                for (dx, dy) in isize::DIRECTIONS {
+                    let nc = grid.signed_get_or_default(x + dx, y + dy);
+                    if required.contains(&(dx, dy)) {
+                        if connections(nc).iter()
+                            .find(|(x2, y2)| *x2 == -dx && *y2 == -dy)
+                            .is_none() {
+                            return None;
+                        }
+                    } else if nc != b'.' && connections(nc).iter()
+                            .find(|(x2, y2)| *x2 == -dx && *y2 == -dy)
+                            .is_some() {
+                        return None;
+                    }
                 }
 
                 continue;
             }
 
-            next_queue.push_back((x, y));
+            let forced = get_forced_neighbours(&grid, *x, *y).collect::<HashSet<_>>();
+
+            if possible.len() == 2 || forced.len() == 2 {
+                let c = POSSIBLE_CONNECTERS.iter().find(|c| {
+                    let next = HashSet::from_iter(connections(**c).iter().copied());
+                    next == possible || next == forced
+                }).unwrap();
+
+                grid.signed_set(*x, *y, *c);
+                grid_updated = true;
+
+                for (dx, dy) in connections(*c) {
+                    next_queue.insert((x + dx, y + dy));
+                }
+
+                continue;
+            }
+
+            next_queue.insert((*x, *y));
         }
 
         if !grid_updated {
@@ -115,78 +146,88 @@ pub fn solve(input: Input) -> Output {
         }
     }
 
+    Some(grid)
+}
+
+pub fn solve(input: Input) -> Output {
+    let mut grid = Grid::from(input
+        .lines()
+        .map(|line| line.unwrap())
+    )?;
+    dbg!(&grid);
+
+    let cords = grid.iter_signed()
+        .filter(|(_x, _y, c)| *c != b'#')
+        .map(|(x, y, _)| (x, y))
+        .collect::<Vec<_>>();
+    fill(&mut grid, cords.iter().copied()).unwrap();
+
     let simple_estimate = estimate_time(&grid);
+    dbg!(&grid);
 
 
-    let target_size = grid.iter_signed().filter(|(_, _, c)| *c != b'#').count();
-    let progress = pretty_progress_bar(target_size as u64);
+    let mut filled_grid: Grid = grid.clone();
 
-    let (sx, sy, _) = grid.iter_signed().find(|(_, _, c)| print_time(*c) != 0).unwrap();
-    let mut stack = Vec::from([(sx, sy, 0)]);
-    let mut visited = HashSet::new();
+
+    let Some((sx, sy)) = grid.iter_signed()
+        .filter(|(_, _, c)| *c == b'.')
+        .map(|(x, y, _)| (x, y))
+        .next()
+    else {
+        return output!(simple_estimate, simple_estimate);
+    };
+
+    // let mut progress = pretty_progress_bar(grid.iter().filter(|(_, _, c)| *c == b'.').count() as u64);
+
+    let mut stack = Vec::from([(
+        grid.clone(),
+        (sx, sy),
+        get_possible_connectors(&grid, sx, sy)
+            .collect::<Vec<_>>()
+            .into_iter().peekable()
+    )]);
     while stack.len() > 0 {
-        progress.set_position(stack.len() as u64);
+        let (cgrid, (x, y), connector) = stack.last_mut().unwrap();
+        // progress.set_position(progress.length().unwrap() - cgrid.iter().filter(|(_, _, c)| *c == b'.').count() as u64);
 
-        let (x, y, _) = stack.last().unwrap();
-        if visited.len() == target_size && get_possible_neighbours(&grid, *x, *y).contains(&(sx - x, sy - y)) {
+
+        // dbg!(connector.clone().collect::<Vec<_>>());
+
+        let Some(&c) = connector.peek() else  {
+            stack.pop();
+            continue;
+        };
+
+        let mut grid = cgrid.clone();
+        grid.signed_set(*x, *y, c);
+        // dbg!(&grid);
+
+        if fill(&mut grid, once((*x, *y))).is_none() {
+            let (cgrid, options, mut connector) = stack.pop().unwrap();
+            connector.next();
+            stack.push((cgrid, options, connector));
+            continue;
+        };
+
+
+        let Some((nx, ny)) = grid.iter_signed()
+            .filter(|(_, _, c)| *c == b'.')
+            .map(|(x, y, _)| (x, y))
+            .next()
+        else {
+            filled_grid = grid;
             break;
-        }
+        };
 
-        let (x, y, chosen) = stack.pop().unwrap();
-        visited.remove(&(x, y));
-
-
-        let possible = get_possible_neighbours(&grid, x, y)
-            .filter(|(dx, dy)| !visited.contains(&(x + *dx, y + *dy)))
-            .filter(|(dx, dy)|
-                possible_connections(grid.signed_get_or_default(x, y)).iter()
-                    .find(|(dx2, dy2)| dx2 == dx && dy2 == dy).is_some()
-            ).collect::<Vec<_>>();
-
-        // dbg!(x, y, chosen, possible.len(), &possible);
-
-        if chosen >= possible.len() {
-            continue;
-        }
-        stack.push((x, y, chosen + 1));
-        visited.insert((x, y));
-
-        let (dx, dy) = possible[chosen];
-        let nx = x + dx;
-        let ny = y + dy;
-
-        stack.push((nx, ny, 0));
-        visited.insert((nx, ny));
-    }
-    progress.finish();
-
-    dbg!(target_size, stack.len(), visited.len());
-
-    for ((px, py, _), (x, y, _), (nx, ny, _)) in izip!(
-        stack.iter(),
-        stack[1..].iter(),
-        stack[2..].iter().chain(once(&(sx, sy, 0)))
-    ) {
-        if grid.signed_get_or_default(*x, *y) != b'.' {
-            continue;
-        }
-
-        let dx1 = px - x;
-        let dy1 = py - y;
-
-        let dx2 = nx - x;
-        let dy2 = ny - y;
-
-        let options = HashSet::from([(dx1, dy1), (dx2, dy2)]);
-
-        let c = POSSIBLE_CONNECTERS.iter().find(|c| {
-            let next = HashSet::from_iter(possible_connections(**c).iter().copied());
-            next == options
-        }).unwrap();
-        grid.signed_set(*x, *y, *c);
+        let connectors = get_possible_connectors(&grid, nx, ny)
+            .collect::<Vec<_>>()
+            .into_iter().peekable();
+        stack.push((grid, (nx, ny), connectors));
     }
 
-    output!(simple_estimate, estimate_time(&grid))
+    dbg!(&filled_grid);
+
+    output!(simple_estimate, estimate_time(&filled_grid))
 }
 
 
