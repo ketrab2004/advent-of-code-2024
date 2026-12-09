@@ -169,61 +169,130 @@ pub fn solve(input: Input) -> Output {
     let mut filled_grid: Grid = grid.clone();
 
 
-    let Some((sx, sy)) = grid.iter_signed()
+    let full_grid_size = grid.iter().filter(|(_, _, c)| *c != b'#').count();
+
+    let mut pos = grid.iter_signed()
         .filter(|(_, _, c)| *c == b'.')
-        .map(|(x, y, _)| (x, y))
-        .next()
-    else {
+        .map(|(x, y, _)| (x, y, get_possible_connectors(&grid, x, y).collect::<Vec<_>>().into_iter().peekable()))
+        .sorted_by(|a, b| a.2.len().cmp(&b.2.len()))
+        .next();
+
+    if pos.is_none() {
         return output!(simple_estimate, simple_estimate);
     };
 
-    // let mut progress = pretty_progress_bar(grid.iter().filter(|(_, _, c)| *c == b'.').count() as u64);
+    let mut progress = pretty_progress_bar(grid.iter().filter(|(_, _, c)| *c == b'.').count() as u64);
 
-    let mut stack = Vec::from([(
-        grid.clone(),
-        (sx, sy),
-        get_possible_connectors(&grid, sx, sy)
-            .collect::<Vec<_>>()
-            .into_iter().peekable()
-    )]);
-    while stack.len() > 0 {
-        let (cgrid, (x, y), connector) = stack.last_mut().unwrap();
-        // progress.set_position(progress.length().unwrap() - cgrid.iter().filter(|(_, _, c)| *c == b'.').count() as u64);
+    let mut stack = Vec::from([(grid.clone(), pos.unwrap())]);
+    'search: while stack.len() > 0 {
+        let (cgrid, (x, y, connectors)) = stack.last_mut().unwrap();
+        progress.set_position(progress.length().unwrap() - cgrid.iter().filter(|(_, _, c)| *c == b'.').count() as u64);
 
-
-        // dbg!(connector.clone().collect::<Vec<_>>());
-
-        let Some(&c) = connector.peek() else  {
+        let Some(c) = connectors.peek() else {
             stack.pop();
+            if let Some((_, (_, _, connector))) = stack.last_mut() {
+                connector.next();
+            }
             continue;
         };
 
         let mut grid = cgrid.clone();
-        grid.signed_set(*x, *y, c);
+        grid.signed_set(*x, *y, *c);
         // dbg!(&grid);
 
         if fill(&mut grid, once((*x, *y))).is_none() {
-            let (cgrid, options, mut connector) = stack.pop().unwrap();
-            connector.next();
-            stack.push((cgrid, options, connector));
+            if let Some((_, (_, _, connector))) = stack.last_mut() {
+                connector.next();
+            };
             continue;
-        };
+        }
+
+        // check for small loops
+        let mut visited = HashSet::new();
+        let unvisited = grid.iter().filter(|(_, _, c)| print_time(*c) != 0).count();
+        // while visited.len() < unvisited {
+        //     let mut queue = VecDeque::from([
+        //         grid.iter_signed()
+        //             .filter(|(_, _, c)| print_time(*c) != 0)
+        //             .map(|(x, y, _)| (x, y))
+        //             .filter(|pos| !visited.contains(pos))
+        //             .next().unwrap()
+        //     ]);
+        //     while let Some((x, y)) = queue.pop_front() {
+        //         visited.insert((x, y));
+
+        //         let open = connections(grid.signed_get_or_default(x, y)).iter()
+        //             .map(|(dx, dy)| (x + *dx, y + *dy));
+
+        //         if open.clone().all(|pos| visited.contains(&pos)) && visited.len() < unvisited {
+        //             if let Some((_, (_, _, connector))) = stack.last_mut() {
+        //                 connector.next();
+        //             };
+        //             continue 'search;
+        //         }
+        //         let open = open
+        //             .filter(|(nx, ny)| print_time(grid.signed_get_or_default(*nx, *ny)) != 0)
+        //             .filter(|pos| !visited.contains(pos));
+
+        //         for next in open {
+        //             queue.push_back(next);
+        //         }
+        //     }
+        // }
+        let mut queue = VecDeque::from([(*x, *y)]);
+        while let Some((x, y)) = queue.pop_front() {
+            visited.insert((x, y));
+
+            let open = connections(grid.signed_get_or_default(x, y)).iter()
+                .map(|(dx, dy)| (x + *dx, y + *dy));
+
+            if open.clone().all(|pos| visited.contains(&pos)) && visited.len() < unvisited {
+                if let Some((_, (_, _, connector))) = stack.last_mut() {
+                    connector.next();
+                };
+                continue 'search;
+            }
+            let open = open
+                .filter(|(nx, ny)| print_time(grid.signed_get_or_default(*nx, *ny)) != 0)
+                .filter(|pos| !visited.contains(pos));
+
+            for next in open {
+                queue.push_back(next);
+            }
+        }
 
 
-        let Some((nx, ny)) = grid.iter_signed()
+        let posses = grid.iter_signed()
             .filter(|(_, _, c)| *c == b'.')
-            .map(|(x, y, _)| (x, y))
-            .next()
-        else {
+            .map(|(x, y, _)| (x, y, get_possible_connectors(&grid, x, y).collect::<Vec<_>>().into_iter().peekable()))
+            .sorted_by(|a, b| a.2.len().cmp(&b.2.len()))
+            .next();
+
+        if posses.is_none() {
+            // TODO check if is a full loop
+            // let mut visited = HashSet::new();
+            // let mut current = Some((0, 0));
+            // while let Some((x, y)) = current {
+            //     visited.insert((x, y));
+
+            //     current = connections(grid.signed_get_or_default(x, y)).iter()
+            //         .map(|(dx, dy)| (x + *dx, y + *dy))
+            //         .filter(|next| !visited.contains(next))
+            //         .next();
+            // }
+            // if visited.len() < full_grid_size {
+            //     if let Some((_, (_, _, connector))) = stack.last_mut() {
+            //         connector.next();
+            //     };
+            //     continue;
+            // }
+
             filled_grid = grid;
             break;
         };
-
-        let connectors = get_possible_connectors(&grid, nx, ny)
-            .collect::<Vec<_>>()
-            .into_iter().peekable();
-        stack.push((grid, (nx, ny), connectors));
+        stack.push((grid, posses.unwrap()));
     }
+    progress.finish();
 
     dbg!(&filled_grid);
 
