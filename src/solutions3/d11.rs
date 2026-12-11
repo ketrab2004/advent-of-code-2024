@@ -1,5 +1,5 @@
-use std::{collections::HashSet, dbg, io::BufRead, iter::once, num::ParseIntError, todo, vec};
-use crate::{Input, Output, misc::progress::pretty_progress_bar, output};
+use std::{io::BufRead, num::ParseIntError, vec};
+use crate::{Input, Output, output};
 
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,9 +103,10 @@ impl Instruction {
                 // [b, b - d]????
 
                 let splitter = c.get(d.get(applied.0));
-                let after_splitter = self.op.apply((self.a, self.b), splitter);
-                let (low, high) = (splitter.min(after_splitter), splitter.max(after_splitter));
                 let ranges_to_check = if (splitter >= applied.0 && splitter <= applied.1) || (splitter >= p.0 && splitter <= p.1) {
+                    let after_splitter = self.op.apply((self.a, self.b), splitter);
+                    let (low, high) = (splitter.min(after_splitter), splitter.max(after_splitter));
+
                     vec![
                         (p.0, low - 1),
                         (low, low),
@@ -224,9 +225,7 @@ pub fn solve(input: Input) -> Output {
     for inst in insts.iter().rev() {
         possible = inst.apply_reversed(&possible);
 
-
         possible.sort_by(|(a, _), (b, _)| a.cmp(b));
-        possible.dedup();
 
         let mut out: Vec<(isize, isize)> = Vec::with_capacity(possible.len());
         for (a, b) in possible {
@@ -237,6 +236,7 @@ pub fn solve(input: Input) -> Output {
         }
         possible = out;
     }
+
     let mut nums = 0;
     for (from, to) in possible {
         nums += to - from + 1;
